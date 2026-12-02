@@ -287,6 +287,8 @@ impl DocHook for ExampleHook {
         if name != "accept" {
             return Ok(None);
         }
+        // What phrases mean here is decided by a person at a screen: never a key, an agent, a job or an app (BD-83).
+        hc.ctx.person_only("accepting an example")?;
         if text(doc, "proposed_by").as_deref() == Some(hc.ctx.email.to_lowercase().as_str()) {
             return Err(Error::Forbidden("someone other than its proposer accepts an example".into()));
         }
