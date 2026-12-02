@@ -8,6 +8,7 @@ use ferrum_app_intelligence::{Intent, MAX_TRIES, MetricInfo, Provider, ProviderE
 use ferrum_kernel::tenant::NewTenant;
 use ferrum_kernel::{Ctx, Db, DbConfig, Doc, Error, HookRegistry, Kernel, KernelSettings, ListQuery};
 use ferrum_meta::Catalog;
+use ferrum_testkit::at_screen;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -320,6 +321,7 @@ async fn scenario() {
     // who may read the metric it means, and only in this workspace.
     let curator = user("curator@asks.test", &["Intelligence Steward", "Intelligence User", "Metric Reader"]).await;
     let curator2 = user("curator2@asks.test", &["Intelligence Steward", "Intelligence User", "Metric Reader"]).await;
+    let (curator_at, curator2_at) = (at_screen(&k, &curator).await, at_screen(&k, &curator2).await);
     let propose = |who: Ctx, phrase: &'static str, metric: &'static str| {
         let k = k.clone();
         async move { call(&k, &who, "POST", "/feedback", json!({"phrase": phrase, "metric": metric})).await }
@@ -329,17 +331,20 @@ async fn scenario() {
     assert_ne!(before["status"], "answered", "proposed is not used: {before}");
     let own = propose(curator2.clone(), "firms we sell to", "Customers (companies)").await.unwrap();
     let own_id: Uuid = own["id"].as_str().unwrap().parse().unwrap();
-    assert!(matches!(call(&k, &curator2, "POST", &format!("/examples/{own_id}/accept"), Value::Null).await, Err(Error::Forbidden(_))), "never one's own");
+    assert!(matches!(call(&k, &curator2_at, "POST", &format!("/examples/{own_id}/accept"), Value::Null).await, Err(Error::Forbidden(_))), "never one's own");
     let people_id: Uuid = people["id"].as_str().unwrap().parse().unwrap();
     assert!(call(&k, &rep, "POST", &format!("/examples/{people_id}/accept"), Value::Null).await.is_err(), "nor by one who reviews nothing");
-    call(&k, &curator, "POST", &format!("/examples/{people_id}/accept"), Value::Null).await.unwrap();
+    // The same steward's key (not at a screen) is refused: what a phrase means here is a person's decision.
+    let keyed = call(&k, &curator, "POST", &format!("/examples/{people_id}/accept"), Value::Null).await;
+    assert!(matches!(&keyed, Err(e) if e.code() == "at_screen"), "{keyed:?}");
+    call(&k, &curator_at, "POST", &format!("/examples/{people_id}/accept"), Value::Null).await.unwrap();
     let after = ask(&k, &director, "how many people who buy from us").await;
     let direct = ask(&k, &director, "what is Customers (people)").await;
     assert_eq!((after["status"].as_str(), &after["result"]), (Some("answered"), &direct["result"]), "{after}");
     assert!(after["examples_used"][0].as_str().unwrap().contains("Customers (people)"), "{after}");
     // A malicious example cannot widen what anyone reads: accepted, it still reaches only what its asker may read.
     let vault = propose(rep.clone(), "the vault code", "Secret draft").await.unwrap();
-    call(&k, &curator, "POST", &format!("/examples/{}/accept", vault["id"].as_str().unwrap()), Value::Null).await.unwrap();
+    call(&k, &curator_at, "POST", &format!("/examples/{}/accept", vault["id"].as_str().unwrap()), Value::Null).await.unwrap();
     let probed = ask(&k, &rep, "what is the vault code").await;
     assert_ne!(probed["status"], "answered", "{probed}");
     assert!(probed.get("examples_used").is_none(), "an example to what the asker cannot read is not used: {probed}");

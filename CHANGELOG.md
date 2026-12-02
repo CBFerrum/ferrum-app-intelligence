@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0
+
+Needs Ferrum `>=0.4.0, <0.5` and Metrics with `metrics.metric.value` and `.series` (package `metrics` 0.2). No database change.
+
+- **A screen to ask in**, at `/intelligence/`: a question box (Ctrl+Enter asks), the plan said first, then the answer
+  with its evidence and limits (a value, a series as a table with the unfinished period marked, a change), the options
+  of a question back to choose from, a plain no with its reason, a refusal naming the role needed, and the questions
+  you asked before, those that no longer stand marked.
+- **Figures through the gate.** The value and the series are read as `metrics.metric.value` and `.series`, invoked
+  as the asker (never as the system), and declared as `uses` of package `intelligence` 0.3.1: a figure the asker may
+  not read is a refusal, as before.
+- **Accepting an example is a person's decision at a screen.** A key, an agent, a job or an app is refused
+  (`at_screen`); the proposer still may not accept their own.
+
 ## 0.5.0
 
 Needs the same platform as 0.4.1. No database change, no interface change.
