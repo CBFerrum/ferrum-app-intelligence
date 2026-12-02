@@ -1,6 +1,6 @@
 id: intelligence
 name: Intelligence
-version: 0.5.0
+version: 0.6.0
 publisher: cbferrum
 summary: "Ask about certified metrics in plain words: answered with your own rights, the plan and the evidence shown, a question back when unsure, a plain no when it cannot"
 description: README.md
@@ -12,7 +12,20 @@ runtime: native
 platform: ">=0.4.0, <0.5"
 packages: [intelligence]
 uninstall: ask
+# Its own interface at /intelligence/: ask in plain words, see the plan, the answer and its evidence.
+ui:
+  dist: ui/dist
 contributes:
+  shell.app:
+    - id: intelligence
+      route: intelligence
+      title: Intelligence
+      description: Ask about certified metrics in plain words
+      icon: circle-help
+      color: "#0f766e"
+      roles: [Intelligence User, Intelligence Steward]
+  shell.open:
+    - {id: intelligence, package: intelligence, path: "intelligence/e/{entity}/{id}", list: "intelligence/e/{entity}"}
   # How to answer a question about a figure here, with the operations there are: what the assistant knows in
   # Intelligence's pages, and Intelligence's guide for agents once Ferrum's MCP server serves app guides.
   shell.assistant:

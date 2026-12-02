@@ -7,7 +7,7 @@
 
 <br>
 
-[![Version](https://img.shields.io/badge/version-0.5.0-6d28d9?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.6.0-6d28d9?style=flat-square)](CHANGELOG.md)
 [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)](LICENSE)
 [![Ferrum platform](https://img.shields.io/badge/runs%20on-Ferrum-2f5bea?style=flat-square)](https://github.com/CBFerrum/Ferrum)
 ![Rust](https://img.shields.io/badge/Rust-server-b7410e?style=flat-square&logo=rust)
@@ -36,8 +36,8 @@ Intelligence turns a question such as "average company terms by month for the la
 
 | | |
 |---|---|
-| **Version** | 0.5.0 |
-| **Kind** | Records screens plus HTTP endpoints. It has no `shell.app` entry and no interface of its own: it appears as the Intelligence module (a home with recent questions, Questions and Examples) in Ferrum's records screens at `/data/intelligence/`, with an icon in the launcher and the bar. |
+| **Version** | 0.6.0 |
+| **Kind** | Its own interface at `/intelligence/` (a question box with the plan, the answer, its evidence and the questions you asked before), the Intelligence module's lists and forms in the same frame, plus HTTP endpoints. It has an icon in the launcher and the bar. |
 | **What it adds** | 2 entities (Question, Example), 2 roles, 1 module, 5 endpoints, no reports, no print formats, no scheduled jobs |
 | **Depends on** | Ferrum platform `>=0.4.0, <0.5`; the `metrics` package (Ferrum Metrics) |
 | **Works with** | Metrics (every answer), Studio's solution review (proposals), the Ferrum launcher and bar (it has an icon there) |
@@ -270,7 +270,7 @@ Intelligence sits next to the natural-language features of Microsoft Power BI (Q
 | Self-hosted, data never leaves your server | ✅ | 🟡¹² | 🟡¹² | 🟡¹² | ✅ |
 | Question history kept for the asker | ✅ | 🟡⁷ | 🟡⁷ | 🟡⁷ | 🟡⁷ |
 
-<sub>¹ Rules only: a metric by name, a period by word, a stretch by number. ² Metabase's question features and any AI assistant depend on the edition. ³ No model runs inside Ferrum, by design; a provider is a plug-in point and none is configured. What a model would do here, your own agent does over MCP (¹³). ⁴ Each has a way to define and endorse shared measures or models; whether an answer is limited to them depends on setup. ⁵ Lineage and endorsement exist in separate views; we could not confirm they are attached to each answer. ⁶ Depends on edition and setup. ⁷ Not confirmed. ⁸ A series answer carries chart data; no chart screen ships. ⁹ Through Ferrum Metrics: people follow a metric and get a digest. ¹⁰ Only what Metrics reads: Ferrum's records and the external datasets Metrics' engine serves. ¹¹ Works in a mobile browser; we are not sure of a native app. ¹² Some on-premises versions exist, and their AI features may differ from the cloud ones. ¹³ An agent connected to Ferrum over MCP, with its person's rights, lists the certified metrics, asks by creating a Question (`intelligence.question.create`, the same operation the screen uses; `tests/asks_it.rs`), proposes Examples, and accepts them where it holds Intelligence Steward (`intelligence.example.accept`, with its contract). Intelligence's guide (`app.yaml`, `shell.assistant`) says how; Ferrum's assistant reads it today, and Ferrum's MCP server will serve it to agents as the app's guide when its guides change lands. ¹⁴ Each question stands alone here; an agent keeps the conversation itself and asks each turn as a new Question. ¹⁵ The last two complete periods compared, exactly. A ratio is a composed metric an author defines and a steward certifies in Metrics. No top N: a metric is not grouped.</sub>
+<sub>¹ Rules only: a metric by name, a period by word, a stretch by number. ² Metabase's question features and any AI assistant depend on the edition. ³ No model runs inside Ferrum, by design; a provider is a plug-in point and none is configured. What a model would do here, your own agent does over MCP (¹³). ⁴ Each has a way to define and endorse shared measures or models; whether an answer is limited to them depends on setup. ⁵ Lineage and endorsement exist in separate views; we could not confirm they are attached to each answer. ⁶ Depends on edition and setup. ⁷ Not confirmed. ⁸ A series answer carries chart data; the screen shows it as a table, not a chart. ⁹ Through Ferrum Metrics: people follow a metric and get a digest. ¹⁰ Only what Metrics reads: Ferrum's records and the external datasets Metrics' engine serves. ¹¹ Works in a mobile browser; we are not sure of a native app. ¹² Some on-premises versions exist, and their AI features may differ from the cloud ones. ¹³ An agent connected to Ferrum over MCP, with its person's rights, lists the certified metrics, asks by creating a Question (`intelligence.question.create`, the same operation the screen uses; `tests/asks_it.rs`), proposes Examples, and accepts them where it holds Intelligence Steward (`intelligence.example.accept`, with its contract). Intelligence's guide (`app.yaml`, `shell.assistant`) says how; Ferrum's assistant reads it today, and Ferrum's MCP server will serve it to agents as the app's guide when its guides change lands. ¹⁴ Each question stands alone here; an agent keeps the conversation itself and asks each turn as a new Question. ¹⁵ The last two complete periods compared, exactly. A ratio is a composed metric an author defines and a steward certifies in Metrics. No top N: a metric is not grouped.</sub>
 
 ### 🏆 Where Intelligence stands out
 
@@ -295,6 +295,7 @@ Intelligence sits next to the natural-language features of Microsoft Power BI (Q
 
 ### ✅ Recently shipped
 
+- [x] **0.6.0** A screen to ask in, at `/intelligence/`: the question box, the plan, the answer (a value, a series as a table with the unfinished period marked, a change), its evidence and limits, a question back with options, a plain no, and your earlier questions saying when they no longer stand. Figures are now read from Metrics through its own operations (`metrics.metric.value`, `.series`) as the asker, declared as uses.
 - [x] **0.5.0** "Compared to last month": the last two complete periods compared, exactly.
 - [x] **0.4.1** Intelligence's guide: how an agent, or the assistant, answers a question about a figure here.
 - [x] **0.4.0** Asking is one operation, `intelligence.question.create`, for a person's screen and an agent alike; it needs Intelligence User.
@@ -310,9 +311,8 @@ Intelligence sits next to the natural-language features of Microsoft Power BI (Q
 
 ### 🔜 Next up
 
-- [ ] **A screen to ask in.** Today you ask over HTTP. A question box with the plan, the answer, the chart and the evidence, in Ferrum's own interface, is the first thing a person expects.
 - [ ] **Group by and filter by a dimension**, where a metric's definition allows it.
-- [ ] **Charts drawn from the answer's chart data**, in the screen above.
+- [ ] **Charts drawn from the answer's chart data**, in the ask screen (it draws the table today).
 - [ ] **A CI workflow** for this repository, with its test database, as the other Ferrum apps have.
 
 ### 🔭 Later

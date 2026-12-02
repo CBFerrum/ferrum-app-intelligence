@@ -103,4 +103,23 @@ mod tests {
         }
         assert!(!said.contains("metrics.metric.value"), "only operations that exist today");
     }
+
+    /// The screen is an interface release the platform takes, opened from the shell as an app of its own, and what the
+    /// package says it reads of Metrics is declared as a use.
+    #[test]
+    fn the_interface_is_a_release_the_platform_takes() {
+        let m = ferrum_apps::AppManifest::parse(MANIFEST).expect("app.yaml");
+        assert_eq!(m.routes(), vec![("intelligence".to_string(), vec![])]);
+        let files = UI.iter().map(|(p, b)| (p.to_string(), b.to_vec())).collect();
+        let ui = ferrum_apps::ui::prepare("intelligence", files).expect("ui/dist is an interface release");
+        assert!(UI.iter().any(|(p, _)| *p == "index.html") && !UI.iter().any(|(p, _)| p.starts_with('.')), "{}", ui.digest);
+    }
+
+    /// Figures are read from Metrics through its own operations, as the asker: both are declared as uses.
+    #[test]
+    fn it_declares_what_it_reads_of_metrics() {
+        let package = packages().expect("packages").into_iter().find(|p| p.manifest.package == "intelligence").expect("intelligence");
+        let used: Vec<&str> = package.manifest.uses.iter().map(|u| u.capability.as_str()).collect();
+        assert_eq!(used, ["metrics.metric.value", "metrics.metric.series"]);
+    }
 }
