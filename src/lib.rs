@@ -122,4 +122,14 @@ mod tests {
         let used: Vec<&str> = package.manifest.uses.iter().map(|u| u.capability.as_str()).collect();
         assert_eq!(used, ["metrics.metric.value", "metrics.metric.series"]);
     }
+
+    /// A person's figures are read as the person: through Metrics' operations with `invoke`, never Metrics' endpoint
+    /// in process and never `call_tx`, which would count what the asker may not read.
+    #[test]
+    fn figures_are_read_as_the_asker() {
+        let ask = include_str!("ask.rs");
+        let code = ask.split("#[cfg(test)]").next().unwrap();
+        assert!(!code.contains("hooks.site(\"metrics\")") && !code.contains("call_tx("), "no back door, no system read");
+        assert!(code.contains("k.invoke(ctx, inv)"), "the asker's own context goes through the gate");
+    }
 }
