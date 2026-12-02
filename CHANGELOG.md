@@ -11,6 +11,8 @@ Needs Ferrum `>=0.4.0, <0.5` and Metrics with `metrics.metric.value` and `.serie
 - **Figures through the gate.** The value and the series are read as `metrics.metric.value` and `.series`, invoked
   as the asker (never as the system), and declared as `uses` of package `intelligence` 0.3.1: a figure the asker may
   not read is a refusal, as before.
+- **Accepting an example is a person's decision at a screen.** A key, an agent, a job or an app is refused
+  (`at_screen`); the proposer still may not accept their own.
 
 ## 0.5.0
 
