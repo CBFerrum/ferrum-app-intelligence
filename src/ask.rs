@@ -339,13 +339,13 @@ async fn answer_for(k: &Kernel, ctx: &Ctx, intent: &Intent, docs: &[Doc]) -> Res
         "definition": text(doc, "certified_hash"), "lineage": text(doc, "uses"), "read_with": "your own rights to the records it counts",
     });
     match intent {
-        Intent::Value { metric } => {
+        Intent::Value { .. } => {
             let v = metrics(k, ctx, doc, "value", json!({})).await?;
             let mut evidence = evidence;
             evidence["as_of"] = v["as_of"].clone();
             Ok(bounded(json!({"status": "answered", "intent": intent.json(), "result": {"value": v["value"], "unit": v["unit"]}, "evidence": evidence}), &v))
         }
-        Intent::Series { metric, period, periods } => {
+        Intent::Series { period, periods, .. } => {
             let s = metrics(k, ctx, doc, "series", json!({"bucket": period.word(), "periods": periods})).await?;
             let points = s["points"].as_array().cloned().unwrap_or_default();
             let mut evidence = evidence;
