@@ -28,9 +28,8 @@ fn the_dashboard_installs_and_shows_each_person_their_own_figures() {
         ask(&two, "board-3").await;
 
         let listed = ferrum_studio::builder::list(&k, &admin, "Dashboard", None, None, Some("intelligence")).await.unwrap();
-        let board = listed["items"]
+        let board = listed["rows"]
             .as_array()
-            .or(listed.as_array())
             .and_then(|a| a.iter().find(|d| d["label"] == "Intelligence"))
             .cloned()
             .expect("the shipped dashboard");
