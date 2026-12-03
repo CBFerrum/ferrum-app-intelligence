@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+The app now says what an agent's calls are (AG-4). Asking a question changes records only. Accepting an example, and the status and accepted-by fields it sets, stay a person's decision. Nothing is external, moves money or destroys. Package 0.3.2. No code or database change.
+
 ## 0.6.0
 
 Needs Ferrum `>=0.4.0, <0.5` and Metrics with `metrics.metric.value` and `.series` (package `metrics` 0.2). No database change.
