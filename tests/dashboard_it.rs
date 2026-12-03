@@ -40,9 +40,9 @@ fn the_dashboard_installs_and_shows_each_person_their_own_figures() {
             let (k, who) = (k.clone(), who.clone());
             async move { ferrum_studio::builder::dashboard_read(&k, &who, id, &Map::new(), true).await }
         };
-        let figure = |board: &Value, i: &str| board["items"].as_array().unwrap().iter().find(|it| it["i"] == i).map(|it| it["widget"]["value"].clone());
+        let figure = |board: &Value, i: &str| board["items"].as_array().unwrap().iter().find(|it| it["i"] == i).map(|it| it["widget"]["value"].as_str().map_or_else(|| it["widget"]["value"].to_string(), String::from));
         let (a, b) = (read(&one).await.unwrap(), read(&two).await.unwrap());
-        assert_eq!((figure(&a, "asked"), figure(&b, "asked")), (Some(json!("2")), Some(json!("1"))), "each is counted with their own rights: {a} {b}");
+        assert_eq!((figure(&a, "asked"), figure(&b, "asked")), (Some("2".to_string()), Some("1".to_string())), "each is counted with their own rights: {a} {b}");
         // Someone it is not shared with does not find it.
         assert!(matches!(read(&outsider).await, Err(Error::NotFound(_))));
         let _ = ListQuery::default();
