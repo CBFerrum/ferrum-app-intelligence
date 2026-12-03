@@ -1,11 +1,12 @@
 package: intelligence
-version: 0.3.3
+version: 0.3.4
 label: Intelligence
 description: "Questions about certified metrics, answered with the asker's own rights, with the plan followed and the evidence behind it"
 depends: [core, metrics]
 uses:
   - {capability: metrics.metric.value, version: "^0.2"}
   - {capability: metrics.metric.series, version: "^0.2"}
+  - {capability: metrics.metric.breakdown, version: "^0.2"}
 
 modules:
   - name: intelligence

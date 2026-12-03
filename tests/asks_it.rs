@@ -29,6 +29,8 @@ struct World {
     reader: Ctx,
     /// May ask and read metrics, but reads no customer.
     blind: Ctx,
+    author: Ctx,
+    steward: Ctx,
 }
 
 async fn world(slug: &str) -> World {
@@ -60,7 +62,7 @@ async fn world(slug: &str) -> World {
     k.insert(&author, "Metric", obj(json!({"metric_name": "Secret draft", "definition": {"entity": "Customer", "measures": [{"fn": "count"}]}})))
         .await
         .unwrap();
-    World { k, admin, director, rep, reader, blind }
+    World { k, admin, director, rep, reader, blind, author, steward }
 }
 
 /// The screen's way: `POST /api/app/intelligence/ask`, with a key when one is given.
@@ -240,5 +242,86 @@ fn change_compares_the_last_two_complete_periods() {
         // The rep's own rights: one of theirs each month, no change.
         let rep = w.k.invoke(&w.rep, asking(json!({"question": "company customers compared to last month"}), "ask-0008-change")).await.unwrap().result;
         assert_eq!((rep["answer"]["result"]["change"].as_str(), rep["answer"]["result"]["change_percent"].as_str()), (Some("0"), Some("0")), "{rep}");
+    });
+}
+
+/// A certified metric over the customers' payment terms, broken down by their type: the rep's two companies (30 and 20
+/// days) and the director's one individual (5).
+async fn terms_by_type(w: &World) {
+    w.k.insert(&w.rep, "Customer", obj(json!({"customer_name": "Hooli", "customer_type": "Company", "payment_terms_days": 20}))).await.unwrap();
+    w.k.insert(&w.director, "Customer", obj(json!({"customer_name": "Pat", "customer_type": "Individual", "payment_terms_days": 5}))).await.unwrap();
+    let made =
+        w.k.insert(
+            &w.author,
+            "Metric",
+            obj(json!({
+                "metric_name": "Payment terms total",
+                "definition": {"entity": "Customer", "measures": [{"fn": "sum", "field": "payment_terms_days"}]},
+                "dimensions": "customer_type",
+            })),
+        )
+        .await
+        .unwrap();
+    w.k.run_action(&w.steward, "Metric", uid(&made), "certify", Value::Null).await.unwrap();
+}
+
+#[test]
+fn by_a_declared_dimension_becomes_a_breakdown() {
+    run(async {
+        let w = world("breakdown").await;
+        terms_by_type(&w).await;
+        let a = ask_route(&w.k, &w.director, "payment terms total by customer type", None).await.unwrap();
+        assert_eq!(a["status"], "answered", "{a}");
+        assert_eq!(a["intent"]["kind"], "breakdown", "{a}");
+        assert_eq!(a["kind"], "breakdown", "{a}");
+        let rows = a["rows"].as_array().unwrap();
+        // Company: Acme 30 + Globex 30 + Initech 30 + Hooli 20 = 110; Individual: 5.
+        assert_eq!((rows.len(), rows[0]["label"].as_str(), rows[0]["value"].as_str()), (2, Some("Company"), Some("110.00")), "{a}");
+        assert!(a["others"].is_null(), "{a}");
+        assert!(a["plan"].as_str().unwrap().contains("customer type"), "{a}");
+    });
+}
+
+#[test]
+fn by_an_undeclared_field_is_declined_naming_the_ones_there_are() {
+    run(async {
+        let w = world("undeclared").await;
+        terms_by_type(&w).await;
+        let a = ask_route(&w.k, &w.director, "payment terms total by status", None).await.unwrap();
+        assert_eq!(a["status"], "declined", "{a}");
+        assert!(a["reason"].as_str().unwrap().contains("customer type"), "{a}");
+        assert!(a.get("rows").is_none() && a.get("result").is_none(), "nothing was read: {a}");
+    });
+}
+
+#[test]
+fn top_n_is_bounded_to_50() {
+    run(async {
+        let w = world("topn").await;
+        terms_by_type(&w).await;
+        let a = ask_route(&w.k, &w.director, "top 500 customer type by payment terms total", None).await.unwrap();
+        assert_eq!(a["intent"]["top"], 50, "{a}");
+    });
+}
+
+#[test]
+fn breakdown_reads_with_the_askers_rights() {
+    run(async {
+        let w = world("breakdown-rights").await;
+        terms_by_type(&w).await;
+        let rep = ask_route(&w.k, &w.rep, "payment terms total by customer type", None).await.unwrap();
+        let rows = rep["rows"].as_array().unwrap();
+        // The rep owns Acme (30), Globex (30) and Hooli (20): their own 80, never the workspace's 115, and no individual.
+        assert_eq!((rows.len(), rows[0]["value"].as_str()), (1, Some("80.00")), "{rep}");
+    });
+}
+
+#[test]
+fn a_period_question_is_still_a_series() {
+    run(async {
+        let w = world("breakdown-series").await;
+        terms_by_type(&w).await;
+        let a = ask_route(&w.k, &w.director, "payment terms total by month", None).await.unwrap();
+        assert_eq!(a["intent"]["kind"], "series", "{a}");
     });
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+Needs Metrics 0.14 (package `metrics` 0.2.2: `metrics.metric.breakdown` and `add_to_dashboard`) and the kit with `ChartView`. Package 0.3.4. No database change.
+
+- **Breakdowns.** "Revenue by territory", "top 5 customers by revenue", "bottom 3 territories by revenue": by a dimension the metric's steward declared (up to 50 values, the rest as one figure), read through `metrics.metric.breakdown` as the asker (declared in `uses`). A dimension not declared is declined, naming the ones there are, never a plain total. A question with a period or a change word is still a series or a change.
+- **A chart, a pin, a follow.** A series is drawn as a line chart above its table, a breakdown as a bar chart above its table. "Pin to a dashboard" puts the figure on a dashboard the person may change (Metrics' `add_to_dashboard`, as them); "Follow in Metrics" opens the follow form for that metric.
+
 ## 0.7.0
 
 Needs the platform with dashboards (Studio, S8). The app now ships a dashboard, "Intelligence", with number cards for questions asked and declined and a chart of questions by outcome, shared with Intelligence User and Intelligence Steward. Each person's figures count the questions they may read. Package 0.3.3. No database change.

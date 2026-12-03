@@ -6,7 +6,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { api, errorMessage, formatDateTime, isolate, newKey, t } from "@ferrum/client";
 import { Alert, Badge, Button, ButtonLink, Field, HomeSkeleton, LoadFailed, PageHead, PageStack, placed, Queue, QueueItem, useShellTitle } from "@ferrum/kit";
-import { type Answer, askAgain, changeText, figure, fingerprint, type Kept } from "./ask";
+import { type Answer, askAgain, changeText, dimensionLabel, figure, fingerprint, type Kept } from "./ask";
+import { AnswerActions } from "./Pin";
+import { ChartView } from "./records";
 
 const ASK = "/api/app/intelligence/ask";
 const QUESTIONS = "/api/app/intelligence/questions";
@@ -56,6 +58,58 @@ function Evidence({ answer }: { answer: Answer }) {
 
 function Result({ answer }: { answer: Answer }) {
   const r = answer.result ?? {};
+  if (answer.rows) {
+    const by = dimensionLabel(answer.by ?? "");
+    const metric = answer.metric ?? "";
+    return (
+      <div className="flex flex-col gap-3">
+        <ChartView
+          type="bar"
+          title={`${metric} / ${by}`}
+          x="label"
+          y={["value"]}
+          data={{
+            columns: [
+              { name: "label", label: by, type: "data", role: "dimension" },
+              { name: "value", label: metric, type: "decimal", role: "measure" },
+            ],
+            rows: answer.rows.map((x) => ({ label: x.label, value: x.value })),
+          }}
+        />
+        <table className="w-full text-sm">
+          <caption className="sr-only">{`${metric} / ${by}`}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className="text-start">
+                {by}
+              </th>
+              <th scope="col" className="text-end">
+                {metric}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {answer.rows.map((x) => (
+              <tr key={x.key ?? "(none)"}>
+                <th scope="row" className="text-start font-normal">
+                  {isolate(x.label)}
+                </th>
+                <td className="num text-end">{figure(x.value, answer.unit)}</td>
+              </tr>
+            ))}
+            {answer.others != null && (
+              <tr>
+                <th scope="row" className="text-start font-normal">
+                  {t("Everything else")}
+                </th>
+                <td className="num text-end">{figure(answer.others, answer.unit)}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
   if (r.from && r.to) {
     return (
       <div className="flex flex-col gap-1">
@@ -73,6 +127,20 @@ function Result({ answer }: { answer: Answer }) {
   }
   if (r.points) {
     return (
+      <div className="flex flex-col gap-3">
+      <ChartView
+        type="line"
+        title={answer.evidence?.metric ?? t("The value for each period")}
+        x="start"
+        y={["value"]}
+        data={{
+          columns: [
+            { name: "start", label: t("Period"), type: "date", role: "dimension" },
+            { name: "value", label: answer.evidence?.metric ?? t("Value"), type: "decimal", role: "measure" },
+          ],
+          rows: r.points.map((p) => ({ start: p.start, value: p.value })),
+        }}
+      />
       <table className="w-full text-sm">
         <caption className="sr-only">{t("The value for each period")}</caption>
         <thead>
@@ -97,6 +165,7 @@ function Result({ answer }: { answer: Answer }) {
           ))}
         </tbody>
       </table>
+      </div>
     );
   }
   return <p className="num text-3xl font-semibold">{figure(r.value, r.unit)}</p>;
@@ -128,6 +197,7 @@ function Said({ answer, onAsk }: { answer: Answer; onAsk: (option: string) => vo
   return (
     <section className="flex flex-col gap-3" aria-label={t("Answer")}>
       <Result answer={answer} />
+      <AnswerActions answer={answer} />
       {answer.plan && (
         <p className="text-sm">
           <span className="font-medium">{t("What was done:")}</span> {answer.plan}

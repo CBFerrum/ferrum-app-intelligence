@@ -13,6 +13,16 @@ import me from "./fixtures/me.json";
 import { INTELLIGENCE_PACKAGES, routes } from "./routes";
 import { askAgain, changeText, figure, fingerprint } from "./ask";
 
+// The dashboard picker is the kit's search box; here it is one button that chooses a dashboard.
+vi.mock("./records", async (original) => ({
+  ...(await original<typeof import("./records")>()),
+  LinkInput: ({ onChange }: { onChange: (id: string | null) => void }) => (
+    <button type="button" onClick={() => onChange("d1")}>
+      choose a dashboard
+    </button>
+  ),
+}));
+
 // Node 24's Request refuses jsdom's AbortSignal, which react-router's data routers pass: such a request keeps everything
 // but that signal (the kit's own test setup does the same).
 const NodeRequest = globalThis.Request;
@@ -45,8 +55,29 @@ const answers: Record<string, { status: number; body: unknown }> = {
     body: { status: "answered", plan: "Read the certified metric Company customers month by month.", result: { unit: null, points: [{ start: "2026-09-01", value: "2", partial: false }, { start: "2026-10-01", value: "3", partial: false }, { start: "2026-11-01", value: "1", partial: true }] }, evidence },
   },
   change: { status: 200, body: { status: "answered", plan: "Compare the last two complete months.", result: { unit: null, from: { start: "2026-09-01", value: "2" }, to: { start: "2026-10-01", value: "3" }, change: "1", change_percent: "50" }, evidence } },
+  breakdown: {
+    status: 200,
+    body: {
+      status: "answered",
+      kind: "breakdown",
+      metric: "Revenue",
+      by: "territory",
+      unit: null,
+      plan: "Read Revenue by territory: the 2 largest, and the rest as one figure, with your own rights.",
+      rows: [
+        { key: "North", label: "North", value: "150.00" },
+        { key: "South", label: "South", value: "70.00" },
+      ],
+      others: "15.00",
+      evidence: { ...evidence, metric: "Revenue" },
+    },
+  },
+  nobreakdown: { status: 200, body: { status: "declined", reason: "Revenue can be broken down by: territory, customer group" } },
 };
 let answer = "value";
+let mayChangeDashboards = true;
+let pinStatus = 200;
+const pinned: { path: string; body: unknown; key: string | null }[] = [];
 const asked: { body: unknown; key: string | null }[] = [];
 const kept = [
   { id: "q1", question: "What is Company customers?", outcome: "Answered", stale: "Answered under an earlier certified definition of Company customers: asked again, it may differ." },
@@ -57,6 +88,9 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   (globalThis as { matchMedia?: unknown }).matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   asked.length = 0;
+  pinned.length = 0;
+  mayChangeDashboards = true;
+  pinStatus = 200;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -70,6 +104,15 @@ beforeEach(() => {
         asked.push({ body: JSON.parse(await req.text()), key: req.headers.get("idempotency-key") });
         const a = answers[answer];
         return json(a.body, a.status);
+      }
+      if (path === "/api/meta/Dashboard") {
+        const w = mayChangeDashboards ? "all" : "none";
+        return json({ name: "Dashboard", label: "Dashboard", label_plural: "Dashboards", fields: [], permissions: { read: "all", write: w, create: w, delete: "none" } });
+      }
+      if (path === "/api/v1/Metric") return json({ rows: [{ id: "m1" }], total: 1 });
+      if (path === "/api/v1/Metric/m1/add_to_dashboard") {
+        pinned.push({ path, body: JSON.parse(await req.text()), key: req.headers.get("idempotency-key") });
+        return pinStatus === 200 ? json({ added: true, dashboard: "d1" }) : json({ error: "forbidden", message: "you may not change that dashboard" }, pinStatus);
       }
       return json({ rows: [], total: 0 });
     }),
@@ -182,6 +225,87 @@ describe("asking", () => {
     const { text, links } = await home();
     expect(text).toContain("asked again, it may differ");
     expect(links).toContain("/e/Question/q1");
+  });
+});
+
+const press = async (_h: HTMLElement, label: string) => {
+  // Exactly the label, anywhere in the page (a dialog is drawn outside the page's own element).
+  const b = [...document.body.querySelectorAll("button, a")].find((x) => x.textContent?.trim() === label) as HTMLElement;
+  await act(async () => b.click());
+  return b;
+};
+
+describe("what to do with an answer", () => {
+  it("series answer draws a chart", async () => {
+    answer = "series";
+    await home(async (h) => {
+      await askIt(h, "company customers by month", "Not over yet");
+      expect(h.querySelector("figure, [role=img], svg")).not.toBeNull();
+      expect(h.querySelectorAll("tbody tr").length).toBe(3);
+    });
+  });
+
+  it("a breakdown is a bar chart and a table with the rest", async () => {
+    answer = "breakdown";
+    await home(async (h) => {
+      await askIt(h, "revenue by territory", "Everything else");
+      const rows = [...h.querySelectorAll("tbody tr")].map((r) => r.textContent);
+      expect(rows).toEqual(["North150", "South70", "Everything else15"]);
+      expect(h.querySelector("figure, [role=img], svg")).not.toBeNull();
+      expect([...h.querySelectorAll("button")].some((b) => b.textContent?.includes("Pin to a dashboard"))).toBe(false);
+    });
+  });
+
+  it("a declined breakdown names the dimensions", async () => {
+    answer = "nobreakdown";
+    const { text } = await home((h) => askIt(h, "revenue by status", "Not answered"));
+    expect(text).toContain("broken down by: territory, customer group");
+  });
+
+  it("pinned answer posts the metric's operation once", async () => {
+    answer = "series";
+    await home(async (h) => {
+      await askIt(h, "company customers by month", "Pin to a dashboard");
+      await press(h, "Pin to a dashboard");
+      await press(h, "choose a dashboard");
+      await press(h, "Pin");
+      for (let i = 0; i < 100 && !pinned.length; i++) await wait();
+    });
+    expect(pinned.length).toBe(1);
+    expect(pinned[0].body).toEqual({ dashboard: "d1", view: "series" });
+    expect(pinned[0].key).toBeTruthy();
+  });
+
+  it("pin is not offered without the right to change a dashboard", async () => {
+    answer = "value";
+    mayChangeDashboards = false;
+    await home(async (h) => {
+      await askIt(h, "What is Company customers?", "What was done");
+      for (let i = 0; i < 20; i++) await wait();
+      expect([...h.querySelectorAll("button")].some((b) => b.textContent?.includes("Pin to a dashboard"))).toBe(false);
+    });
+  });
+
+  it("a refused pin says why", async () => {
+    answer = "value";
+    pinStatus = 403;
+    await home(async (h) => {
+      await askIt(h, "What is Company customers?", "Pin to a dashboard");
+      await press(h, "Pin to a dashboard");
+      await press(h, "choose a dashboard");
+      await press(h, "Pin");
+      for (let i = 0; i < 100 && !(document.body.textContent ?? "").includes("you may not change that dashboard"); i++) await wait();
+      expect(document.body.textContent).toContain("you may not change that dashboard");
+    });
+  });
+
+  it("follow opens metrics for that metric", async () => {
+    answer = "value";
+    await home(async (h) => {
+      await askIt(h, "What is Company customers?", "Follow in Metrics");
+      const link = [...h.querySelectorAll("a")].find((a) => a.textContent?.includes("Follow in Metrics"));
+      expect(link?.getAttribute("href")).toBe("/kpis/e/MetricSubscription/new?metric=m1");
+    });
   });
 });
 
