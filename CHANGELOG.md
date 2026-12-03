@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+Needs the platform with dashboards (Studio, S8). The app now ships a dashboard, "Intelligence", with number cards for questions asked and declined and a chart of questions by outcome, shared with Intelligence User and Intelligence Steward. Each person's figures count the questions they may read. Package 0.3.3. No database change.
+
 ## 0.6.1
 
 The app now says what an agent's calls are (AG-4). Asking a question changes records only. Accepting an example, and the status and accepted-by fields it sets, stay a person's decision. Nothing is external, moves money or destroys. Package 0.3.2. No code or database change.

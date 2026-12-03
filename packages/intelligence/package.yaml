@@ -1,5 +1,5 @@
 package: intelligence
-version: 0.3.2
+version: 0.3.3
 label: Intelligence
 description: "Questions about certified metrics, answered with the asker's own rights, with the plan followed and the evidence behind it"
 depends: [core, metrics]
@@ -29,3 +29,42 @@ personal_data:
   - {entity: Question, match: asked_by, erase: [asked_by, question, answer, plan, reason]}
   - {entity: Example, match: proposed_by, erase: [proposed_by]}
   - {entity: Example, match: accepted_by, erase: [accepted_by]}
+
+# A dashboard shipped with the app (S8): each viewer sees the questions they may read, counted with their own rights.
+studio:
+  - entity: NumberCard
+    name: Intelligence questions asked
+    record:
+      module: intelligence
+      format: int
+      spec: {entity: Question, measures: [{fn: count}]}
+      sharing: roles
+      roles: [{role: Intelligence User}, {role: Intelligence Steward}]
+  - entity: NumberCard
+    name: Intelligence questions declined
+    record:
+      module: intelligence
+      format: int
+      spec: {entity: Question, filters: [[outcome, "=", Declined]], measures: [{fn: count}]}
+      sharing: roles
+      roles: [{role: Intelligence User}, {role: Intelligence Steward}]
+  - entity: DashboardChart
+    name: Intelligence questions by outcome
+    record:
+      module: intelligence
+      chart_type: donut
+      source: query
+      spec: {entity: Question, group_by: [{field: outcome}], measures: [{fn: count}]}
+      sharing: roles
+      roles: [{role: Intelligence User}, {role: Intelligence Steward}]
+  - entity: Dashboard
+    name: Intelligence
+    record:
+      module: intelligence
+      refresh_interval: 300
+      layout:
+        - {i: asked, x: 0, y: 0, w: 3, h: 2, type: card, card: Intelligence questions asked}
+        - {i: declined, x: 3, y: 0, w: 3, h: 2, type: card, card: Intelligence questions declined}
+        - {i: outcomes, x: 0, y: 2, w: 6, h: 4, type: chart, chart: Intelligence questions by outcome}
+      sharing: roles
+      roles: [{role: Intelligence User}, {role: Intelligence Steward}]
