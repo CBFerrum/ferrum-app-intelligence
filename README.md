@@ -12,7 +12,7 @@
 [![Ferrum platform](https://img.shields.io/badge/runs%20on-Ferrum-2f5bea?style=flat-square)](https://github.com/CBFerrum/Ferrum)
 ![Rust](https://img.shields.io/badge/Rust-server-b7410e?style=flat-square&logo=rust)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-data-336791?style=flat-square&logo=postgresql&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-3%20Rust-16a34a?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-30%20Rust%20%C2%B7%2016%20UI-16a34a?style=flat-square)
 
 ### Ask about your certified metrics in plain words, and get an answer you can check, or an honest no.
 
@@ -36,13 +36,13 @@ Intelligence turns a question such as "average company terms by month for the la
 
 | | |
 |---|---|
-| **Version** | 0.8.0 |
+| **Version** | 0.8.0 (package `intelligence` 0.3.4) |
 | **Kind** | Its own interface at `/intelligence/` (a question box with the plan, the answer, its evidence and the questions you asked before), the Intelligence module's lists and forms in the same frame, plus HTTP endpoints. It has an icon in the launcher and the bar. |
-| **What it adds** | 2 entities (Question, Example), 2 roles, 1 module, 5 endpoints, no reports, no print formats, no scheduled jobs |
-| **Depends on** | Ferrum platform `>=0.4.0, <0.5`; the `metrics` package (Ferrum Metrics) |
-| **Works with** | Metrics (every answer), Studio's solution review (proposals), the Ferrum launcher and bar (it has an icon there) |
+| **What it adds** | 2 entities (Question, Example), 2 roles, 1 module, 5 endpoints, 1 dashboard (3 cards and charts), no reports, no print formats, no scheduled jobs |
+| **Depends on** | Ferrum platform `>=0.4.0, <0.5`; Ferrum Metrics 0.14 or later (package `metrics` 0.2.2: value, series and breakdown) |
+| **Works with** | Metrics (every answer, pins and follows), Studio (proposals and the dashboard), the Ferrum launcher and bar (it has an icon there) |
 | **Languages** | English. The app has no interface words of its own. Answers are written in English. |
-| **Tests** | 3 Rust tests: two unit tests and one evaluation run against a real PostgreSQL |
+| **Tests** | 30 Rust tests (unit, `asks_it`, an evaluation run and the dashboard, against a real PostgreSQL) and 16 interface tests |
 | **Licence** | AGPL-3.0-only |
 
 ## 📸 Screenshots
@@ -84,7 +84,7 @@ Intelligence turns a question such as "average company terms by month for the la
 </tr>
 </table>
 
-Asking itself is an HTTP call (see Endpoints under Data model), so it is not in these screens. An answer is kept on the question record, as the last picture shows, and looks like this:
+You ask at `/intelligence/` (the question box) or over HTTP (see Endpoints under Data model). The screens above are the records; an answer is kept on the question record, as the last picture shows, and looks like this:
 
 ```json
 {
@@ -112,10 +112,13 @@ Asking itself is an HTTP call (see Endpoints under Data model), so it is not in 
 
 - **Asking is one operation.** Asking is making a Question: `intelligence.question.create` with `{"values": {"question": "…"}}`, through Ferrum's gate with a receipt. A person's screen and an agent connected over MCP (`create_record` on Question, with an `idempotency_key`) make the same call and get the same answer, kept on the Question with its outcome, plan and evidence. Only the question is taken from the caller: everything else is worked out from it with the caller's own rights, and anything else sent is ignored. A question is 1 to 500 characters.
 - **The endpoint.** `POST /api/app/intelligence/ask` with `{"question": "…"}` asks through that operation and returns the answer: an answer, a question back or a plain no. An `Idempotency-Key` header (8 to 200 characters) makes a request sent twice keep one question.
-- **A typed request, never a query.** A question becomes a request about the certified metrics the asker may read, and only what Metrics can do with them: **a value**, **a value period by period** (a series), or **how it changed** between the last two complete periods. Nothing in a question becomes a query, a filter or an action.
+- **A typed request, never a query.** A question becomes a request about the certified metrics the asker may read, and only what Metrics can do with them: **a value**, **a value period by period** (a series), **how it changed** between the last two complete periods, or **a breakdown** by a dimension the metric's steward declared. Nothing in a question becomes a query, a filter or an action.
 - **The plan is said first.** Before anything is read, the plan is written in words and kept with the answer (for example "Read the certified metric Invoiced sales, as it stands now, with your own rights to the records it counts").
 - **Series by period.** A series goes by day, week, month, quarter or year, over 1 to 120 periods; 12 when the question gives no number. A series answer also carries chart data (line chart: x, y, a flag for the period not yet over, and the unit). The period not yet over is marked partial.
 - **How it changed.** A question with a change word (change, compared, compare, vs, versus, growth, grew, difference, "than last") and a period, or a change word alone (by month), compares the last two complete periods of that metric's series: both values, the change and the change as a percent of the earlier one, to two places, worked out in exact decimals. The period not yet over is left out, and the plan says so. A percent of a change from zero is not given. A change word naming two metrics asks back which.
+- **A breakdown by a dimension.** "Revenue by territory", "top 5 customers by revenue", "bottom 3 territories by revenue" are read through Metrics' `breakdown` as the asker: the largest (or smallest) values of a dimension the metric's steward declared (up to 50), and the rest as one "Everything else" figure. A dimension the steward did not declare is declined, naming the ones that exist, never answered with a plain total. A question with a period or a change word is still a series or a change.
+- **A screen to ask in.** At `/intelligence/`: a question box (Ctrl+Enter asks), the plan said first, then the answer with its evidence and limits, the options of a question back to choose from, a plain no with its reason, and the questions you asked before, those that no longer stand marked.
+- **A chart, a pin, a follow.** A series is drawn as a line chart above its table, a breakdown as a bar chart above its table. **Pin to a dashboard** puts the figure on a Studio dashboard the person may change (Metrics' `add_to_dashboard`, as them); **Follow in Metrics** opens the follow form for that metric.
 - **A bounded question.** A question takes at most 20 seconds, understanding and reading together. Past that it stops and reads nothing more.
 - **Who may ask.** The asker needs **Intelligence User** (to ask) and a role that reads certified metrics (**Metric Reader**). Without either, the answer is a refusal that says so, and nothing is kept. A figure the asker may not read is never given as a number, a count or a zero: a metric they cannot read is not there to answer from, and one over records they cannot read is refused with Metrics' reason.
 
@@ -169,6 +172,10 @@ Words such as delete, remove, drop, update, insert, approve, deploy, activate, g
 ### 📝 Proposals that become reviewed drafts
 
 `POST /api/app/intelligence/propose` with `{"metric": "…", "why": "…"}` keeps a **draft Solution** about a metric, as the person asking: a process with one human task, "Look into <metric>", for the Data Steward role, with a 5-day timeout that moves it to a "Needs attention" step. It goes through the same compiler as any other draft, and the response says whether it compiles. Nothing here reviews, approves or activates it, and its author can never approve it. The reason is cut to 500 characters.
+
+### 📊 The Intelligence dashboard
+
+With Studio (part of the platform), the app ships a dashboard, **Intelligence**: number cards for questions asked and questions declined, and a chart of questions by outcome. It is shared with Intelligence User and Intelligence Steward, and each person's figures count the questions they may read.
 
 ### 🔐 Roles and permissions
 
@@ -237,9 +244,10 @@ Answers are sent with `cache-control: no-store`.
 
 | With | How | Needs |
 |---|---|---|
-| **Ferrum Metrics** | Every value and series is read through Metrics' `/value` and `/series` endpoints as the asker | The Metrics app installed; Metric Reader for the asker |
+| **Ferrum Metrics** | Every value, series and breakdown is read through Metrics' operations (`value`, `series`, `breakdown`) as the asker; Pin to a dashboard calls its `add_to_dashboard` as the signed-in person | The Metrics app installed; Metric Reader for the asker |
 | **Metrics' engine** | A metric over external datasets is read through Metrics, and its staleness is carried into the answer | The engine service, configured in Metrics |
 | **Studio** | A proposal becomes a draft Solution, compiled with the platform's compiler | A Solution Author role for the asker |
+| **Agents over MCP** | Every action declares what an agent may do with it: asking changes records only; accepting an example stays a person's decision at a screen | Intelligence User |
 | **A language model** | Plugs in behind the `Provider` trait, held to the same typed result and the same evaluation | A provider written for it and a model key. None ships. |
 
 ## 📊 How it compares
@@ -284,8 +292,8 @@ Intelligence sits next to the natural-language features of Microsoft Power BI (Q
 ### 🚧 Where the leaders are still ahead
 
 - Free-form understanding with language models, follow-up questions and a conversation.
-- Grouping, filtering and top-N in a question, and comparisons other than the last two periods. Intelligence answers a value, a series or a change, nothing else.
-- Charts, dashboards, mobile apps, embedding and a wide range of data connectors.
+- Filtering in a question and comparisons other than the last two periods. Intelligence answers a value, a series, a change or a breakdown by a declared dimension.
+- Dashboards of its own beyond the one that counts questions, mobile apps, embedding and a wide range of data connectors.
 - Proactive insights: why a number moved, anomalies, forecasts.
 
 > [!NOTE]
@@ -295,6 +303,9 @@ Intelligence sits next to the natural-language features of Microsoft Power BI (Q
 
 ### ✅ Recently shipped
 
+- [x] **0.8.0** Breakdowns ("revenue by territory", "top 5 customers by revenue") through Metrics, a line chart for a series and a bar chart for a breakdown, Pin to a dashboard and Follow in Metrics.
+- [x] **0.7.0** A shipped "Intelligence" dashboard: questions asked, questions declined and questions by outcome.
+- [x] **0.6.1** Every action says what an agent may do with it.
 - [x] **0.6.0** A screen to ask in, at `/intelligence/`: the question box, the plan, the answer (a value, a series as a table with the unfinished period marked, a change), its evidence and limits, a question back with options, a plain no, and your earlier questions saying when they no longer stand. Figures are now read from Metrics through its own operations (`metrics.metric.value`, `.series`) as the asker, declared as uses.
 - [x] **0.5.0** "Compared to last month": the last two complete periods compared, exactly.
 - [x] **0.4.1** Intelligence's guide: how an agent, or the assistant, answers a question about a figure here.
@@ -311,8 +322,7 @@ Intelligence sits next to the natural-language features of Microsoft Power BI (Q
 
 ### 🔜 Next up
 
-- [ ] **Group by and filter by a dimension**, where a metric's definition allows it.
-- [ ] **Charts drawn from the answer's chart data**, in the ask screen (it draws the table today).
+- [ ] **Filter by a value** (for example one territory), not only a breakdown by a dimension.
 - [ ] **A CI workflow** for this repository, with its test database, as the other Ferrum apps have.
 
 ### 🔭 Later
