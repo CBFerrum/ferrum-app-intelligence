@@ -449,7 +449,7 @@ mod tests {
     use super::*;
 
     fn infos(names: &[&str]) -> Vec<MetricInfo> {
-        names.iter().map(|n| MetricInfo { name: n.to_string(), unit: None }).collect()
+        names.iter().map(|n| MetricInfo { name: n.to_string(), unit: None, dimensions: vec![] }).collect()
     }
 
     #[test]
