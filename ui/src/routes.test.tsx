@@ -87,6 +87,13 @@ const kept = [
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   (globalThis as { matchMedia?: unknown }).matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  // jsdom draws no modal dialog: the kit's Dialog is opened by attribute.
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
   asked.length = 0;
   pinned.length = 0;
   mayChangeDashboards = true;
@@ -112,7 +119,7 @@ beforeEach(() => {
       if (path === "/api/v1/Metric") return json({ rows: [{ id: "m1" }], total: 1 });
       if (path === "/api/v1/Metric/m1/add_to_dashboard") {
         pinned.push({ path, body: JSON.parse(await req.text()), key: req.headers.get("idempotency-key") });
-        return pinStatus === 200 ? json({ added: true, dashboard: "d1" }) : json({ error: "forbidden", message: "you may not change that dashboard" }, pinStatus);
+        return pinStatus === 200 ? json({ added: true, dashboard: "d1", item: "metric-0a1b2c3d-series" }) : json({ error: "forbidden", message: "you may not change that dashboard" }, pinStatus);
       }
       return json({ rows: [], total: 0 });
     }),
@@ -250,7 +257,7 @@ describe("what to do with an answer", () => {
     await home(async (h) => {
       await askIt(h, "revenue by territory", "Everything else");
       const rows = [...h.querySelectorAll("tbody tr")].map((r) => r.textContent);
-      expect(rows).toEqual(["North150", "South70", "Everything else15"]);
+      expect(rows).toEqual(["North150.00", "South70.00", "Everything else15.00"]);
       expect(h.querySelector("figure, [role=img], svg")).not.toBeNull();
       expect([...h.querySelectorAll("button")].some((b) => b.textContent?.includes("Pin to a dashboard"))).toBe(false);
     });

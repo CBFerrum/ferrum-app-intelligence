@@ -60,7 +60,8 @@ export function AnswerActions({ answer }: { answer: Answer }) {
   const apps = useQuery({ queryKey: ["intelligence", "apps"], queryFn: () => shell().apps().catch(() => []) });
   if (answer.status !== "answered" || answer.kind === "breakdown" || !metric) return null;
   const mayPin = can(dashboard.data?.permissions, "write");
-  const hasMetrics = apps.data === undefined || apps.data.some((a) => a.app === "metrics");
+  // A launcher that lists nothing says nothing about Metrics: only a list without it hides the link.
+  const hasMetrics = !apps.data?.length || apps.data.some((a) => a.app === "metrics");
   return (
     <div className="flex flex-wrap gap-2">
       {mayPin && (

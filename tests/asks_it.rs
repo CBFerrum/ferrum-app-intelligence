@@ -13,7 +13,7 @@ static KIT: OnceCell<Kit> = OnceCell::const_new();
 
 async fn kit() -> &'static Kit {
     KIT.get_or_init(|| async {
-        let apps = [app!("metrics", ferrum_app_metrics), app!("intelligence", ferrum_app_intelligence)];
+        let apps = [app!("studio", ferrum_studio), app!("metrics", ferrum_app_metrics), app!("intelligence", ferrum_app_intelligence)];
         Kit::boot(&database("FERRUM_INTELLIGENCE_ASKS_TEST_DATABASE_URL"), &apps).await
     })
     .await
@@ -35,7 +35,7 @@ struct World {
 
 async fn world(slug: &str) -> World {
     let kit = kit().await;
-    let ws = kit.workspace(slug, &["metrics", "parties", "intelligence"], json!({"timezone": "UTC"})).await;
+    let ws = kit.workspace(slug, &["studio", "metrics", "parties", "intelligence"], json!({"timezone": "UTC"})).await;
     let (k, admin) = (kit.k.clone(), ws.admin.clone());
     let rule = |p: Value| serde_json::from_value::<ferrum_meta::PermissionDef>(p).unwrap();
     k.set_role_permission(&admin, "Sales Rep", &rule(json!({"entity": "Customer", "read": true, "create": true, "if_owner": true}))).await.unwrap();
