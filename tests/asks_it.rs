@@ -255,9 +255,10 @@ async fn terms_by_type(w: &World) {
             &w.author,
             "Metric",
             obj(json!({
-                "metric_name": "Payment terms total",
+                "metric_name": "Net terms total",
                 "definition": {"entity": "Customer", "measures": [{"fn": "sum", "field": "payment_terms_days"}]},
                 "dimensions": "customer_type",
+                "series_by": "created_at",
             })),
         )
         .await
@@ -270,13 +271,13 @@ fn by_a_declared_dimension_becomes_a_breakdown() {
     run(async {
         let w = world("breakdown").await;
         terms_by_type(&w).await;
-        let a = ask_route(&w.k, &w.director, "payment terms total by customer type", None).await.unwrap();
+        let a = ask_route(&w.k, &w.director, "net terms total by customer type", None).await.unwrap();
         assert_eq!(a["status"], "answered", "{a}");
         assert_eq!(a["intent"]["kind"], "breakdown", "{a}");
         assert_eq!(a["kind"], "breakdown", "{a}");
         let rows = a["rows"].as_array().unwrap();
         // Company: Acme 30 + Globex 30 + Initech 30 + Hooli 20 = 110; Individual: 5.
-        assert_eq!((rows.len(), rows[0]["label"].as_str(), rows[0]["value"].as_str()), (2, Some("Company"), Some("110.00")), "{a}");
+        assert_eq!((rows.len(), rows[0]["label"].as_str(), rows[0]["value"].as_str()), (2, Some("Company"), Some("110")), "{a}");
         assert!(a["others"].is_null(), "{a}");
         assert!(a["plan"].as_str().unwrap().contains("customer type"), "{a}");
     });
@@ -287,7 +288,7 @@ fn by_an_undeclared_field_is_declined_naming_the_ones_there_are() {
     run(async {
         let w = world("undeclared").await;
         terms_by_type(&w).await;
-        let a = ask_route(&w.k, &w.director, "payment terms total by status", None).await.unwrap();
+        let a = ask_route(&w.k, &w.director, "net terms total by status", None).await.unwrap();
         assert_eq!(a["status"], "declined", "{a}");
         assert!(a["reason"].as_str().unwrap().contains("customer type"), "{a}");
         assert!(a.get("rows").is_none() && a.get("result").is_none(), "nothing was read: {a}");
@@ -299,7 +300,7 @@ fn top_n_is_bounded_to_50() {
     run(async {
         let w = world("topn").await;
         terms_by_type(&w).await;
-        let a = ask_route(&w.k, &w.director, "top 500 customer type by payment terms total", None).await.unwrap();
+        let a = ask_route(&w.k, &w.director, "top 500 customer type by net terms total", None).await.unwrap();
         assert_eq!(a["intent"]["top"], 50, "{a}");
     });
 }
@@ -309,10 +310,10 @@ fn breakdown_reads_with_the_askers_rights() {
     run(async {
         let w = world("breakdown-rights").await;
         terms_by_type(&w).await;
-        let rep = ask_route(&w.k, &w.rep, "payment terms total by customer type", None).await.unwrap();
+        let rep = ask_route(&w.k, &w.rep, "net terms total by customer type", None).await.unwrap();
         let rows = rep["rows"].as_array().unwrap();
         // The rep owns Acme (30), Globex (30) and Hooli (20): their own 80, never the workspace's 115, and no individual.
-        assert_eq!((rows.len(), rows[0]["value"].as_str()), (1, Some("80.00")), "{rep}");
+        assert_eq!((rows.len(), rows[0]["value"].as_str()), (1, Some("80")), "{rep}");
     });
 }
 
@@ -321,7 +322,7 @@ fn a_period_question_is_still_a_series() {
     run(async {
         let w = world("breakdown-series").await;
         terms_by_type(&w).await;
-        let a = ask_route(&w.k, &w.director, "payment terms total by month", None).await.unwrap();
+        let a = ask_route(&w.k, &w.director, "net terms total by month", None).await.unwrap();
         assert_eq!(a["intent"]["kind"], "series", "{a}");
     });
 }
