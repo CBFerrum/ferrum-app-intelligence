@@ -146,10 +146,12 @@ async fn scenario() {
     };
     ferrum_kernel::vault::open(&db, opener, false).await.expect("the vault");
     let mut packages = ferrum_domain::packages().expect("platform packages");
+    packages.extend(ferrum_studio::packages().expect("studio"));
     packages.extend(ferrum_app_metrics::packages().expect("metrics"));
     packages.extend(ferrum_app_intelligence::packages().expect("intelligence"));
     let mut hooks = HookRegistry::default();
     ferrum_domain::register(&mut hooks);
+    hooks.app("studio", &[], ferrum_studio::register);
     hooks.app("metrics", &[], ferrum_app_metrics::register);
     ferrum_app_intelligence::register(&mut hooks);
     let settings = KernelSettings::default();
@@ -162,7 +164,7 @@ async fn scenario() {
             admin_email: "admin@asks.test".into(),
             admin_password: "Correct-Horse-9".into(),
             admin_name: None,
-            packages: vec!["metrics".into(), "parties".into(), "intelligence".into()],
+            packages: vec!["studio".into(), "metrics".into(), "parties".into(), "intelligence".into()],
             settings: Some(json!({"timezone": "UTC"})),
         })
         .await
@@ -356,7 +358,7 @@ async fn scenario() {
             admin_email: "admin@elsewhere.test".into(),
             admin_password: "Correct-Horse-9".into(),
             admin_name: None,
-            packages: vec!["intelligence".into(), "metrics".into(), "parties".into()],
+            packages: vec!["intelligence".into(), "studio".into(), "metrics".into(), "parties".into()],
             settings: None,
         })
         .await

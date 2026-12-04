@@ -12,7 +12,14 @@ export interface Answer {
   status: "answered" | "ask_back" | "declined";
   plan?: string;
   understood_by?: string;
-  intent?: { kind: "value" | "series" | "change"; metric: string; period?: string; periods?: number };
+  kind?: "breakdown";
+  metric?: string;
+  /** A breakdown: the dimension as its steward declared it, the largest (or smallest) values, and the rest as one figure. */
+  by?: string;
+  rows?: { key: string | null; label: string; value: string }[];
+  others?: string | null;
+  unit?: string | null;
+  intent?: { kind: "value" | "series" | "change" | "breakdown"; metric: string; period?: string; periods?: number; by?: string; top?: number; order?: string };
   result?: {
     value?: string | null;
     unit?: string | null;
@@ -62,4 +69,9 @@ export function changeText(change: string | undefined, percent: string | null | 
   const signed = (v: string) => (v.startsWith("-") ? `−${formatDecimal(v.slice(1), undefined, locale)}` : `+${formatDecimal(v, undefined, locale)}`);
   const amount = unit ? `${signed(change)} ${unit}` : signed(change);
   return percent === null || percent === undefined ? amount : `${amount} (${signed(percent)} %)`;
+}
+
+/** A dimension in words, as the server says it: the last segment of its path, "_" as a space (`customer.customer_group` is "customer group"). */
+export function dimensionLabel(by: string): string {
+  return (by.split(".").pop() ?? by).replace(/_/g, " ").toLowerCase();
 }

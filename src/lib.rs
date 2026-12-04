@@ -120,7 +120,7 @@ mod tests {
     fn it_declares_what_it_reads_of_metrics() {
         let package = packages().expect("packages").into_iter().find(|p| p.manifest.package == "intelligence").expect("intelligence");
         let used: Vec<&str> = package.manifest.uses.iter().map(|u| u.capability.as_str()).collect();
-        assert_eq!(used, ["metrics.metric.value", "metrics.metric.series"]);
+        assert_eq!(used, ["metrics.metric.value", "metrics.metric.series", "metrics.metric.breakdown"]);
     }
 
     /// A person's figures are read as the person: through Metrics' operations with `invoke`, never Metrics' endpoint

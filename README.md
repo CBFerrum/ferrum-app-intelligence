@@ -7,7 +7,7 @@
 
 <br>
 
-[![Version](https://img.shields.io/badge/version-0.7.0-6d28d9?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.0-6d28d9?style=flat-square)](CHANGELOG.md)
 [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)](LICENSE)
 [![Ferrum platform](https://img.shields.io/badge/runs%20on-Ferrum-2f5bea?style=flat-square)](https://github.com/CBFerrum/Ferrum)
 ![Rust](https://img.shields.io/badge/Rust-server-b7410e?style=flat-square&logo=rust)
@@ -36,7 +36,7 @@ Intelligence turns a question such as "average company terms by month for the la
 
 | | |
 |---|---|
-| **Version** | 0.7.0 |
+| **Version** | 0.8.0 |
 | **Kind** | Its own interface at `/intelligence/` (a question box with the plan, the answer, its evidence and the questions you asked before), the Intelligence module's lists and forms in the same frame, plus HTTP endpoints. It has an icon in the launcher and the bar. |
 | **What it adds** | 2 entities (Question, Example), 2 roles, 1 module, 5 endpoints, no reports, no print formats, no scheduled jobs |
 | **Depends on** | Ferrum platform `>=0.4.0, <0.5`; the `metrics` package (Ferrum Metrics) |
@@ -258,19 +258,19 @@ Intelligence sits next to the natural-language features of Microsoft Power BI (Q
 | Asks back when two metrics could be meant | ✅ | 🟡⁷ | 🟡⁷ | 🟡⁷ | ❌ |
 | Declines with a reason instead of guessing | ✅ | 🟡⁷ | 🟡⁷ | 🟡⁷ | 🟡⁷ |
 | Teach it your phrases, accepted by a second person | ✅ | ✅ | 🟡⁷ | ✅ | ❌ |
-| Group or filter by a dimension in the question | ❌ | ✅ | ✅ | ✅ | ✅ |
-| Compare periods, ratios, top N | 🟡¹⁵ | ✅ | ✅ | ✅ | ✅ |
+| Group or filter by a dimension in the question | 🟡¹⁶ | ✅ | ✅ | ✅ | ✅ |
+| Compare periods, ratios, top N | 🟡¹⁵ ¹⁶ | ✅ | ✅ | ✅ | ✅ |
 | Follow-up questions in one conversation | ❌¹⁴ | ✅ | ✅ | ✅ | 🟡² |
-| Charts in the answer | 🟡⁸ | ✅ | ✅ | ✅ | ✅ |
-| Dashboards | ❌ | ✅ | ✅ | ✅ | ✅ |
-| Alerts and subscriptions on figures | 🟡⁹ | ✅ | ✅ | ✅ | ✅ |
+| Charts in the answer | ✅¹⁷ | ✅ | ✅ | ✅ | ✅ |
+| Dashboards | 🟡¹⁷ | ✅ | ✅ | ✅ | ✅ |
+| Alerts and subscriptions on figures | 🟡⁹ ¹⁷ | ✅ | ✅ | ✅ | ✅ |
 | Many data connectors | ❌¹⁰ | ✅ | ✅ | ✅ | ✅ |
 | Mobile app | ❌ | ✅ | ✅ | ✅ | 🟡¹¹ |
 | Open source | ✅ | ❌ | ❌ | ❌ | ✅ |
 | Self-hosted, data never leaves your server | ✅ | 🟡¹² | 🟡¹² | 🟡¹² | ✅ |
 | Question history kept for the asker | ✅ | 🟡⁷ | 🟡⁷ | 🟡⁷ | 🟡⁷ |
 
-<sub>¹ Rules only: a metric by name, a period by word, a stretch by number. ² Metabase's question features and any AI assistant depend on the edition. ³ No model runs inside Ferrum, by design; a provider is a plug-in point and none is configured. What a model would do here, your own agent does over MCP (¹³). ⁴ Each has a way to define and endorse shared measures or models; whether an answer is limited to them depends on setup. ⁵ Lineage and endorsement exist in separate views; we could not confirm they are attached to each answer. ⁶ Depends on edition and setup. ⁷ Not confirmed. ⁸ A series answer carries chart data; the screen shows it as a table, not a chart. ⁹ Through Ferrum Metrics: people follow a metric and get a digest. ¹⁰ Only what Metrics reads: Ferrum's records and the external datasets Metrics' engine serves. ¹¹ Works in a mobile browser; we are not sure of a native app. ¹² Some on-premises versions exist, and their AI features may differ from the cloud ones. ¹³ An agent connected to Ferrum over MCP, with its person's rights, lists the certified metrics, asks by creating a Question (`intelligence.question.create`, the same operation the screen uses; `tests/asks_it.rs`), proposes Examples, and leaves accepting them (`intelligence.example.accept`, with its contract) to an Intelligence Steward at a screen: a key or an agent is refused. Intelligence's guide (`app.yaml`, `shell.assistant`) says how; Ferrum's assistant reads it today, and Ferrum's MCP server will serve it to agents as the app's guide when its guides change lands. ¹⁴ Each question stands alone here; an agent keeps the conversation itself and asks each turn as a new Question. ¹⁵ The last two complete periods compared, exactly. A ratio is a composed metric an author defines and a steward certifies in Metrics. No top N: a metric is not grouped.</sub>
+<sub>¹ Rules only: a metric by name, a period by word, a stretch by number. ² Metabase's question features and any AI assistant depend on the edition. ³ No model runs inside Ferrum, by design; a provider is a plug-in point and none is configured. What a model would do here, your own agent does over MCP (¹³). ⁴ Each has a way to define and endorse shared measures or models; whether an answer is limited to them depends on setup. ⁵ Lineage and endorsement exist in separate views; we could not confirm they are attached to each answer. ⁶ Depends on edition and setup. ⁷ Not confirmed. ⁸ A series answer carries chart data; the screen draws it as a line chart above its table. ⁹ Through Ferrum Metrics: people follow a metric and get a digest. ¹⁰ Only what Metrics reads: Ferrum's records and the external datasets Metrics' engine serves. ¹¹ Works in a mobile browser; we are not sure of a native app. ¹² Some on-premises versions exist, and their AI features may differ from the cloud ones. ¹³ An agent connected to Ferrum over MCP, with its person's rights, lists the certified metrics, asks by creating a Question (`intelligence.question.create`, the same operation the screen uses; `tests/asks_it.rs`), proposes Examples, and leaves accepting them (`intelligence.example.accept`, with its contract) to an Intelligence Steward at a screen: a key or an agent is refused. Intelligence's guide (`app.yaml`, `shell.assistant`) says how; Ferrum's assistant reads it today, and Ferrum's MCP server will serve it to agents as the app's guide when its guides change lands. ¹⁴ Each question stands alone here; an agent keeps the conversation itself and asks each turn as a new Question. ¹⁵ The last two complete periods compared, exactly. A ratio is a composed metric an author defines and a steward certifies in Metrics. No top N: a metric is not grouped. ¹⁶ By a dimension a metric's steward declared in Metrics ("revenue by territory", "top 5 customers by revenue", up to 50, largest or smallest first, the rest as one figure); read with the asker's rights (`tests/asks_it.rs`: `by_a_declared_dimension_becomes_a_breakdown`, `breakdown_reads_with_the_askers_rights`, `top_n_is_bounded_to_50`); a dimension not declared is declined naming the ones there are. No filter such as "for the North territory" yet. ¹⁷ A value or series answer can be pinned to a dashboard and followed in Metrics from the screen (Metrics' `add_to_dashboard`, as the signed-in person); the dashboard stays Studio's.</sub>
 
 ### 🏆 Where Intelligence stands out
 

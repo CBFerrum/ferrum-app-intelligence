@@ -33,9 +33,16 @@ async fn metrics(k: &Kernel, ctx: &Ctx, metric: &Doc, op: &str, params: Value) -
     let inv = Invocation::new(format!("metrics.metric.{op}"), json!({"id": id, "params": params}));
     match k.invoke(ctx, inv).await {
         Ok(r) => Ok(r.result),
+        Err(e) if e.code() == "capability_unavailable" && op == "breakdown" => Err(Error::invalid("this workspace's Metrics cannot break a figure down yet")),
         Err(e) if e.code() == "capability_unavailable" => Err(Error::invalid("Metrics is not installed here")),
         Err(e) => Err(e),
     }
+}
+
+/// What a metric's steward declared it may be broken down by: its `dimensions` text split on commas, trimmed, empties
+/// dropped.
+fn dimensions_of(d: &Doc) -> Vec<String> {
+    text(d, "dimensions").map(|t| t.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default()
 }
 
 fn text(d: &Doc, k: &str) -> Option<String> {
@@ -129,7 +136,8 @@ struct Answered {
 async fn answer(k: &Kernel, ctx: &Ctx, provider: &dyn Provider, question: &str, budget: Duration) -> Result<Answered> {
     let question = checked(question)?;
     let docs = readable(k, ctx).await?;
-    let infos: Vec<MetricInfo> = docs.iter().filter_map(|d| Some(MetricInfo { name: text(d, "metric_name")?, unit: text(d, "unit") })).collect();
+    let infos: Vec<MetricInfo> =
+        docs.iter().filter_map(|d| Some(MetricInfo { name: text(d, "metric_name")?, unit: text(d, "unit"), dimensions: dimensions_of(d) })).collect();
     let examples = accepted_examples(k, ctx).await?;
     let (asked, used) = with_examples(question, &examples, &infos);
     let work = async {
@@ -358,6 +366,19 @@ async fn answer_for(k: &Kernel, ctx: &Ctx, intent: &Intent, docs: &[Doc]) -> Res
             });
             Ok(json!({"status": "answered", "intent": intent.json(), "result": {"points": points, "unit": s["unit"]}, "chart": chart, "evidence": evidence}))
         }
+        Intent::Breakdown { metric, by, top, ascending } => {
+            let order = if *ascending { "asc" } else { "desc" };
+            let r = metrics(k, ctx, doc, "breakdown", json!({"by": by, "top": top, "order": order})).await?;
+            let mut evidence = evidence;
+            evidence["as_of"] = r["as_of"].clone();
+            Ok(bounded(
+                json!({
+                    "status": "answered", "kind": "breakdown", "intent": intent.json(), "metric": metric, "by": by,
+                    "rows": r["rows"], "others": r["others"], "unit": r["unit"], "as_of": r["as_of"], "evidence": evidence,
+                }),
+                &r,
+            ))
+        }
         Intent::Change { metric, period } => {
             let s = metrics(k, ctx, doc, "series", json!({"bucket": period.word(), "periods": CHANGE_PERIODS})).await?;
             let points = s["points"].as_array().cloned().unwrap_or_default();
@@ -428,7 +449,7 @@ mod tests {
     use super::*;
 
     fn infos(names: &[&str]) -> Vec<MetricInfo> {
-        names.iter().map(|n| MetricInfo { name: n.to_string(), unit: None }).collect()
+        names.iter().map(|n| MetricInfo { name: n.to_string(), unit: None, dimensions: vec![] }).collect()
     }
 
     #[test]

@@ -15,7 +15,18 @@ use serde_json::{Value, json};
 pub struct MetricInfo {
     pub name: String,
     pub unit: Option<String>,
+    /// What its steward declared it may be broken down by, as written there (`customer.customer_group`).
+    pub dimensions: Vec<String>,
 }
+
+/// A dimension in words: the last segment of its path, `_` as a space, lower case (`customer.customer_group` is
+/// `customer group`).
+pub fn label_of(dimension: &str) -> String {
+    dimension.rsplit('.').next().unwrap_or(dimension).replace('_', " ").to_lowercase()
+}
+
+/// Most values a breakdown reads, as Metrics bounds it.
+pub const MAX_TOP: u32 = 50;
 
 /// How long a stretch of time each point of a series covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +71,13 @@ pub enum Intent {
         metric: String,
         period: Period,
     },
+    /// The largest (or smallest) `top` values of a dimension its steward declared, and the rest as one figure.
+    Breakdown {
+        metric: String,
+        by: String,
+        top: u32,
+        ascending: bool,
+    },
 }
 
 /// Periods a change reads: the two it compares and the one not yet over.
@@ -68,7 +86,7 @@ pub const CHANGE_PERIODS: u32 = 3;
 impl Intent {
     pub fn metric(&self) -> &str {
         match self {
-            Intent::Value { metric } | Intent::Series { metric, .. } | Intent::Change { metric, .. } => metric,
+            Intent::Value { metric } | Intent::Series { metric, .. } | Intent::Change { metric, .. } | Intent::Breakdown { metric, .. } => metric,
         }
     }
 
@@ -77,6 +95,9 @@ impl Intent {
             Intent::Value { metric } => json!({"kind": "value", "metric": metric}),
             Intent::Series { metric, period, periods } => json!({"kind": "series", "metric": metric, "period": period.word(), "periods": periods}),
             Intent::Change { metric, period } => json!({"kind": "change", "metric": metric, "period": period.word()}),
+            Intent::Breakdown { metric, by, top, ascending } => {
+                json!({"kind": "breakdown", "metric": metric, "by": by, "top": top, "order": if *ascending { "asc" } else { "desc" }})
+            }
         }
     }
 
@@ -94,6 +115,11 @@ impl Intent {
             Intent::Change { metric, period } => format!(
                 "Read the certified metric {metric} {p} by {p} for the last {CHANGE_PERIODS} {p}s, with your own rights to the records it counts, and compare the last two complete {p}s; the {p} not yet over is left out.",
                 p = period.word()
+            ),
+            Intent::Breakdown { metric, by, top, ascending } => format!(
+                "Read {metric} by {}: the {top} {}, and the rest as one figure, with your own rights.",
+                label_of(by),
+                if *ascending { "smallest" } else { "largest" }
             ),
         }
     }
@@ -200,6 +226,48 @@ fn periods_of(q: &str) -> Option<u64> {
     })
 }
 
+/// "top 5", "bottom 3", "largest 10": how many, and which end. None when the question names no such pair.
+fn top_of(q: &str) -> Option<(u32, bool)> {
+    let w = words(q);
+    w.windows(2).find_map(|p| {
+        let ascending = match p[0].as_str() {
+            "top" | "highest" | "largest" | "biggest" => false,
+            "bottom" | "lowest" | "smallest" => true,
+            _ => return None,
+        };
+        let n: u64 = p[1].parse().ok()?;
+        Some((n.min(u64::from(MAX_TOP)) as u32, ascending))
+    })
+}
+
+/// A breakdown asked for in `q` (lower case) about `metric`: Some(Ok) when it names a dimension the metric declares,
+/// Some(Err) with why when it asks to break down by something else (declined, never a guess and never a plain
+/// total), None when it asks no breakdown at all.
+fn breakdown_of(q: &str, metric: &str, dims: &[String]) -> Option<Result<Intent, String>> {
+    let top = top_of(q);
+    let (n, ascending) = top.unwrap_or((10, false));
+    let mut ordered: Vec<&String> = dims.iter().collect();
+    ordered.sort_by_key(|d| std::cmp::Reverse(label_of(d).len()));
+    for d in ordered {
+        let l = label_of(d);
+        let named = q.contains(&format!("by {l}")) || q.contains(&format!("per {l}")) || (top.is_some() && (q.contains(&l) || q.contains(&format!("{l}s"))));
+        if named {
+            return Some(Ok(Intent::Breakdown { metric: metric.to_string(), by: d.clone(), top: n, ascending }));
+        }
+    }
+    const PERIOD_WORDS: &[&str] = &["day", "daily", "week", "weekly", "month", "monthly", "quarter", "quarterly", "year", "yearly"];
+    let w = words(q);
+    let by_other = w.windows(2).any(|p| (p[0] == "by" || p[0] == "per") && !PERIOD_WORDS.contains(&p[1].as_str()));
+    if !by_other && top.is_none() {
+        return None;
+    }
+    Some(Err(if dims.is_empty() {
+        format!("{metric} cannot be broken down: its steward declared no dimensions")
+    } else {
+        format!("{metric} can be broken down by: {}", dims.iter().map(|d| label_of(d)).collect::<Vec<_>>().join(", "))
+    }))
+}
+
 #[async_trait::async_trait]
 impl Provider for Rules {
     fn name(&self) -> &'static str {
@@ -253,6 +321,16 @@ impl Provider for Rules {
                 }
             }
         };
+        let dims = metrics.iter().find(|m| m.name == metric).map(|m| m.dimensions.as_slice()).unwrap_or_default();
+        if !asks_change(&q)
+            && period_of(&q).is_none()
+            && let Some(found) = breakdown_of(&q, &metric, dims)
+        {
+            return Ok(match found {
+                Ok(intent) => Understood::Intent { intent, ignored },
+                Err(reason) => Understood::Decline { reason },
+            });
+        }
         let intent = match period_of(&q) {
             // How it moved: by the period named, by month when none is ("trend" and "over time" are months too).
             period if asks_change(&q) => Intent::Change { metric, period: period.or_else(|| period_named(&q)).unwrap_or(Period::Month) },
@@ -276,7 +354,7 @@ mod tests {
     use super::*;
 
     fn m(names: &[&str]) -> Vec<MetricInfo> {
-        names.iter().map(|n| MetricInfo { name: n.to_string(), unit: None }).collect()
+        names.iter().map(|n| MetricInfo { name: n.to_string(), unit: None, dimensions: vec![] }).collect()
     }
 
     fn intent(q: &str, metrics: &[MetricInfo]) -> Understood {
@@ -326,5 +404,38 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    fn with_dims(name: &str, dims: &[&str]) -> Vec<MetricInfo> {
+        vec![MetricInfo { name: name.into(), unit: None, dimensions: dims.iter().map(|d| d.to_string()).collect() }]
+    }
+
+    #[test]
+    fn label_of_a_path_is_its_last_words() {
+        assert_eq!(label_of("customer.customer_group"), "customer group");
+        assert_eq!(label_of("territory"), "territory");
+    }
+
+    #[test]
+    fn bottom_three_is_ascending() {
+        let all = with_dims("Revenue", &["territory", "customer.customer_group"]);
+        assert_eq!(
+            intent("bottom 3 territory by revenue", &all),
+            Understood::Intent { intent: Intent::Breakdown { metric: "Revenue".into(), by: "territory".into(), top: 3, ascending: true }, ignored: vec![] }
+        );
+        assert!(matches!(
+            intent("revenue by customer group", &all),
+            Understood::Intent { intent: Intent::Breakdown { by, top: 10, ascending: false, .. }, .. } if by == "customer.customer_group"
+        ));
+    }
+
+    #[test]
+    fn a_breakdown_names_a_declared_dimension_or_is_declined() {
+        let all = with_dims("Revenue", &["territory"]);
+        assert!(matches!(intent("revenue by status", &all), Understood::Decline { reason } if reason.contains("territory")));
+        assert!(matches!(intent("top 5 revenue", &all), Understood::Decline { .. }), "a top without a declared dimension is never a plain total");
+        assert!(matches!(intent("revenue by month", &all), Understood::Intent { intent: Intent::Series { .. }, .. }), "a period is still a series");
+        assert!(matches!(intent("revenue by status", &with_dims("Revenue", &[])), Understood::Decline { reason } if reason.contains("declared no dimensions")));
+        assert!(matches!(intent("top 500 territory by revenue", &all), Understood::Intent { intent: Intent::Breakdown { top: 50, .. }, .. }), "bounded to 50");
     }
 }

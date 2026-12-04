@@ -13,7 +13,7 @@ static KIT: OnceCell<Kit> = OnceCell::const_new();
 
 async fn kit() -> &'static Kit {
     KIT.get_or_init(|| async {
-        let apps = [app!("metrics", ferrum_app_metrics), app!("intelligence", ferrum_app_intelligence)];
+        let apps = [app!("studio", ferrum_studio), app!("metrics", ferrum_app_metrics), app!("intelligence", ferrum_app_intelligence)];
         Kit::boot(&database("FERRUM_INTELLIGENCE_ASKS_TEST_DATABASE_URL"), &apps).await
     })
     .await
@@ -29,11 +29,13 @@ struct World {
     reader: Ctx,
     /// May ask and read metrics, but reads no customer.
     blind: Ctx,
+    author: Ctx,
+    steward: Ctx,
 }
 
 async fn world(slug: &str) -> World {
     let kit = kit().await;
-    let ws = kit.workspace(slug, &["metrics", "parties", "intelligence"], json!({"timezone": "UTC"})).await;
+    let ws = kit.workspace(slug, &["studio", "metrics", "parties", "intelligence"], json!({"timezone": "UTC"})).await;
     let (k, admin) = (kit.k.clone(), ws.admin.clone());
     let rule = |p: Value| serde_json::from_value::<ferrum_meta::PermissionDef>(p).unwrap();
     k.set_role_permission(&admin, "Sales Rep", &rule(json!({"entity": "Customer", "read": true, "create": true, "if_owner": true}))).await.unwrap();
@@ -60,7 +62,7 @@ async fn world(slug: &str) -> World {
     k.insert(&author, "Metric", obj(json!({"metric_name": "Secret draft", "definition": {"entity": "Customer", "measures": [{"fn": "count"}]}})))
         .await
         .unwrap();
-    World { k, admin, director, rep, reader, blind }
+    World { k, admin, director, rep, reader, blind, author, steward }
 }
 
 /// The screen's way: `POST /api/app/intelligence/ask`, with a key when one is given.
@@ -240,5 +242,87 @@ fn change_compares_the_last_two_complete_periods() {
         // The rep's own rights: one of theirs each month, no change.
         let rep = w.k.invoke(&w.rep, asking(json!({"question": "company customers compared to last month"}), "ask-0008-change")).await.unwrap().result;
         assert_eq!((rep["answer"]["result"]["change"].as_str(), rep["answer"]["result"]["change_percent"].as_str()), (Some("0"), Some("0")), "{rep}");
+    });
+}
+
+/// A certified metric over the customers' payment terms, broken down by their type: the rep's two companies (30 and 20
+/// days) and the director's one individual (5).
+async fn terms_by_type(w: &World) {
+    w.k.insert(&w.rep, "Customer", obj(json!({"customer_name": "Hooli", "customer_type": "Company", "payment_terms_days": 20}))).await.unwrap();
+    w.k.insert(&w.director, "Customer", obj(json!({"customer_name": "Pat", "customer_type": "Individual", "payment_terms_days": 5}))).await.unwrap();
+    let made =
+        w.k.insert(
+            &w.author,
+            "Metric",
+            obj(json!({
+                "metric_name": "Net terms total",
+                "definition": {"entity": "Customer", "measures": [{"fn": "sum", "field": "payment_terms_days"}]},
+                "dimensions": "customer_type",
+                "series_by": "created_at",
+            })),
+        )
+        .await
+        .unwrap();
+    w.k.run_action(&w.steward, "Metric", uid(&made), "certify", Value::Null).await.unwrap();
+}
+
+#[test]
+fn by_a_declared_dimension_becomes_a_breakdown() {
+    run(async {
+        let w = world("breakdown").await;
+        terms_by_type(&w).await;
+        let a = ask_route(&w.k, &w.director, "net terms total by customer type", None).await.unwrap();
+        assert_eq!(a["status"], "answered", "{a}");
+        assert_eq!(a["intent"]["kind"], "breakdown", "{a}");
+        assert_eq!(a["kind"], "breakdown", "{a}");
+        let rows = a["rows"].as_array().unwrap();
+        // Company: Acme 30 + Globex 30 + Initech 30 + Hooli 20 = 110; Individual: 5.
+        assert_eq!((rows.len(), rows[0]["label"].as_str(), rows[0]["value"].as_str()), (2, Some("Company"), Some("110")), "{a}");
+        assert!(a["others"].is_null(), "{a}");
+        assert!(a["plan"].as_str().unwrap().contains("customer type"), "{a}");
+    });
+}
+
+#[test]
+fn by_an_undeclared_field_is_declined_naming_the_ones_there_are() {
+    run(async {
+        let w = world("undeclared").await;
+        terms_by_type(&w).await;
+        let a = ask_route(&w.k, &w.director, "net terms total by status", None).await.unwrap();
+        assert_eq!(a["status"], "declined", "{a}");
+        assert!(a["reason"].as_str().unwrap().contains("customer type"), "{a}");
+        assert!(a.get("rows").is_none() && a.get("result").is_none(), "nothing was read: {a}");
+    });
+}
+
+#[test]
+fn top_n_is_bounded_to_50() {
+    run(async {
+        let w = world("topn").await;
+        terms_by_type(&w).await;
+        let a = ask_route(&w.k, &w.director, "top 500 customer type by net terms total", None).await.unwrap();
+        assert_eq!(a["intent"]["top"], 50, "{a}");
+    });
+}
+
+#[test]
+fn breakdown_reads_with_the_askers_rights() {
+    run(async {
+        let w = world("breakdown-rights").await;
+        terms_by_type(&w).await;
+        let rep = ask_route(&w.k, &w.rep, "net terms total by customer type", None).await.unwrap();
+        let rows = rep["rows"].as_array().unwrap();
+        // The rep owns Acme (30), Globex (30) and Hooli (20): their own 80, never the workspace's 115, and no individual.
+        assert_eq!((rows.len(), rows[0]["value"].as_str()), (1, Some("80")), "{rep}");
+    });
+}
+
+#[test]
+fn a_period_question_is_still_a_series() {
+    run(async {
+        let w = world("breakdown-series").await;
+        terms_by_type(&w).await;
+        let a = ask_route(&w.k, &w.director, "net terms total by month", None).await.unwrap();
+        assert_eq!(a["intent"]["kind"], "series", "{a}");
     });
 }
